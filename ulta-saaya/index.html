@@ -1,1 +1,668 @@
-x
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ulta Saaya</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#10131A">
+<meta name="description" content="Ulta Saaya: one-tap reflex game. Swap places with your shadow, dodge spikes, collect coins and diamonds.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=Unbounded:wght@500;700&display=swap">
+<style>
+  /* Layout: one full-height portrait stage. A pale paper world above a divider, an ink world below. Player and shadow always sit on opposite sides. */
+  :root {
+    --paper: #E6EDF1;
+    --paper-far: #D2E0E8;
+    --ink: #10131A;
+    --ink-far: #090B10;
+    --coral: #FF5B3A;
+    --teal: #0FB5BC;
+    --gold: #FFC83D;
+    --gem: #7DF0F5;
+    --rule: #8A94A3;
+    --panel: rgba(16, 19, 26, 0.95);
+    --panel-fg: #F2F5F8;
+    --muted: #A9B3C1;
+    --hud-muted: #46505F;
+    --font-display: 'Unbounded', 'Arial Black', system-ui, sans-serif;
+    --font-body: 'Space Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  html { padding: 0; }
+  body {
+    margin: 0;
+    background: var(--ink);
+    color: var(--panel-fg);
+    font-family: var(--font-body);
+    overflow: hidden;
+  }
+  #stage {
+    position: relative;
+    height: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #cv { display: block; width: 100%; height: 100%; }
+
+  .hud {
+    position: absolute;
+    inset: 0 0 auto 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding-block: 14px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    pointer-events: none;
+    color: var(--ink);
+  }
+  .hud .score { font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .hud .sub { margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--hud-muted); font-variant-numeric: tabular-nums; }
+  .hud-actions { display: flex; gap: 8px; pointer-events: auto; }
+  .hud-btn {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1.5px solid rgba(16, 19, 26, 0.4);
+    background: rgba(16, 19, 26, 0.06);
+    color: var(--ink);
+    font: 600 13px var(--font-body);
+    cursor: pointer;
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-block: 24px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: rgba(16, 19, 26, 0.38);
+    overflow-y: auto;
+  }
+  .card {
+    width: 100%;
+    max-width: 340px;
+    box-sizing: border-box;
+    padding: 22px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    margin: auto;
+  }
+  .card h1, .card h2 { margin: 0; font-family: var(--font-display); font-weight: 700; line-height: 1.1; text-wrap: balance; }
+  .card h1 { font-size: 30px; }
+  .card h2 { font-size: 26px; }
+  .card p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--panel-fg); }
+  .card .muted { color: var(--muted); font-size: 14px; }
+  .legend { display: flex; flex-direction: column; gap: 9px; }
+  .legend div { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; line-height: 1.4; min-width: 0; }
+  .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; margin-top: 3px; }
+  .dot.c { background: var(--coral); }
+  .dot.t { background: var(--teal); }
+  .dot.g { background: var(--gold); }
+  .dot.d { background: var(--gem); border-radius: 2px; transform: rotate(45deg) scale(0.85); }
+  .big { font-family: var(--font-display); font-weight: 700; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn {
+    flex: 1 1 auto;
+    min-height: 46px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--coral);
+    color: var(--ink);
+    font: 600 16px var(--font-body);
+    cursor: pointer;
+  }
+  .btn.alt { background: transparent; color: var(--panel-fg); border: 1.5px solid rgba(255, 255, 255, 0.35); }
+  .seg { display: flex; gap: 6px; }
+  .seg button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    border-radius: 9px;
+    border: 1.5px solid rgba(255, 255, 255, 0.3);
+    background: transparent;
+    color: var(--panel-fg);
+    font: 600 14px var(--font-body);
+    cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: var(--ink); }
+  .label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .btn:focus-visible, .hud-btn:focus-visible, .seg button:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+</style>
+
+
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+
+  <div class="hud">
+    <div>
+      <div class="score" id="score">0</div>
+      <div class="sub" id="sub">Sab se achha: 0</div>
+    </div>
+    <div class="hud-actions">
+      <button class="hud-btn" id="soundBtn" type="button">Awaaz: ON</button>
+      <button class="hud-btn" id="ghostBtn" type="button">Bhoot: ON</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="startPanel">
+    <div class="card">
+      <h1>Ulta Saaya</h1>
+      <div class="legend">
+        <div><span class="dot c"></span><span><b>Aap</b> narangi hain. Narangi kaante sirf aap ko maarte hain.</span></div>
+        <div><span class="dot t"></span><span><b>Aapka saaya</b> firozi hai. Firozi kaante sirf saaye ko maarte hain.</span></div>
+        <div><span class="dot g"></span><span><b>Sona sikka</b> aap uthate hain: +3 point.</span></div>
+        <div><span class="dot d"></span><span><b>Heera</b> saaya uthata hai: +10 point.</span></div>
+      </div>
+      <p>Screen par kahin bhi tap karein: aap aur saaya jagah badal lete hain. Kaanton se bachein, aur sikke ya heere ke upar sahi kirdar ko pahunchayein.</p>
+      <div>
+        <div class="label" style="margin-bottom:6px">Mushkil</div>
+        <div class="seg" role="group" aria-label="Mushkil"></div>
+      </div>
+      <div class="row"><button class="btn" id="startBtn" type="button">Shuru karein</button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="deadPanel" hidden>
+    <div class="card">
+      <h2>Gir gaye</h2>
+      <div class="big" id="finalScore">0</div>
+      <p class="muted" id="deadInfo"></p>
+      <div>
+        <div class="label" style="margin-bottom:6px">Mushkil</div>
+        <div class="seg" role="group" aria-label="Mushkil"></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="againBtn" type="button">Dobara</button>
+        <button class="btn alt" id="newBtn" type="button">Naya raasta</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var stage = document.getElementById('stage');
+  var scoreEl = document.getElementById('score');
+  var subEl = document.getElementById('sub');
+  var startPanel = document.getElementById('startPanel');
+  var deadPanel = document.getElementById('deadPanel');
+  var finalEl = document.getElementById('finalScore');
+  var deadInfo = document.getElementById('deadInfo');
+  var ghostBtn = document.getElementById('ghostBtn');
+  var soundBtn = document.getElementById('soundBtn');
+
+  var css = getComputedStyle(document.documentElement);
+  function tok(n) { return css.getPropertyValue(n).trim(); }
+  var C = {
+    paper: tok('--paper'), paperFar: tok('--paper-far'), ink: tok('--ink'), inkFar: tok('--ink-far'),
+    coral: tok('--coral'), teal: tok('--teal'), gold: tok('--gold'), gem: tok('--gem'), rule: tok('--rule')
+  };
+  var FONT = tok('--font-body') || 'sans-serif';
+
+  var W = 400, R = 13, PX = 110, DT = 1 / 120, SPIKE_W = 22, SPIKE_H = 40;
+  var GHOST_OFFSETS = [120, 205];
+  var COIN_PTS = 3, GEM_PTS = 10;
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var H = 640, scl = 1, dpr = 1;
+
+  var DIFFS = {
+    asaan:   { label: 'Asaan',   base: 205, ramp: 0.02, cap: 350, gapMul: 1.3 },
+    normal:  { label: 'Normal',  base: 240, ramp: 0.03, cap: 430, gapMul: 1.0 },
+    mushkil: { label: 'Mushkil', base: 270, ramp: 0.04, cap: 500, gapMul: 0.9 }
+  };
+  var diff = 'normal', courseDiff = '';
+  function speed(d) { var p = DIFFS[diff]; return Math.min(p.base + d * p.ramp, p.cap); }
+
+  function rng(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  var bests = { asaan: 0, normal: 0, mushkil: 0 };
+  try {
+    for (var k0 in bests) bests[k0] = parseInt(localStorage.getItem('ulta-saaya-best-' + k0) || '0', 10) || 0;
+    if (!bests.normal) bests.normal = parseInt(localStorage.getItem('ulta-saaya-best') || '0', 10) || 0;
+  } catch (e) {}
+  var ghostsOn = true, soundOn = true;
+
+  /* ---- sound ---- */
+  var actx = null;
+  function audioInit() {
+    if (!actx) {
+      try { var AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+    }
+    if (actx && actx.state === 'suspended') { try { actx.resume(); } catch (e) {} }
+  }
+  function tone(f1, f2, dur, type, vol, delay) {
+    if (!actx || !soundOn) return;
+    var t = actx.currentTime + (delay || 0);
+    var o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(f1, t);
+    if (f2 && f2 !== f1) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(vol || 0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
+  var sfx = {
+    flip: function () { tone(380, 640, 0.07, 'triangle', 0.07); },
+    coin: function () { tone(880, 880, 0.07, 'square', 0.035); tone(1320, 1320, 0.12, 'square', 0.035, 0.07); },
+    gem: function () { tone(1046, 1046, 0.09, 'sine', 0.07); tone(1318, 1318, 0.09, 'sine', 0.07, 0.09); tone(1568, 1568, 0.18, 'sine', 0.07, 0.18); },
+    die: function () { tone(320, 55, 0.45, 'sawtooth', 0.08); }
+  };
+
+  /* ---- state ---- */
+  var mode = 'ready';
+  var rand, obs = [], items = [], ghosts = [], deaths = [], particles = [], floats = [];
+  var dist = 0, state = 0, taps = [], pf = 0, sf = 1, shake = 0, lastScore = -1;
+  var bonus = 0, coins = 0, gems = 0;
+  var acc = 0, last = 0, idleDist = 0, seedBase = 0;
+
+  function total() { return Math.floor(dist / 10) + bonus; }
+
+  function genOne() {
+    var prev = obs[obs.length - 1];
+    var s = rand() < 0.5 ? 0 : 1;
+    var side = rand() < 0.5 ? 0 : 1;
+    var bad = 1 - s;
+    var owner = ((bad === 0) === (side === 0)) ? 0 : 1;
+    var n = 1 + Math.floor(rand() * 3);
+    var gm = DIFFS[diff].gapMul;
+    var x;
+    if (!prev) {
+      x = 620;
+    } else {
+      var gt = ((s === prev.safe) ? 0.3 + rand() * 0.5 : 0.58 + rand() * 0.5) * gm;
+      x = prev.x + prev.w + speed(prev.x) * gt;
+      if (rand() < 0.7) {
+        var gapStart = prev.x + prev.w, gapLen = x - gapStart;
+        var useNext = rand() < 0.5;
+        var req = useNext ? s : prev.safe;
+        var gem = rand() < 0.28;
+        items.push({ x: gapStart + gapLen * (useNext ? 0.62 : 0.38), side: gem ? 1 - req : req, kind: gem ? 1 : 0, taken: false });
+      }
+    }
+    obs.push({ x: x, w: n * SPIKE_W, n: n, side: side, owner: owner, safe: s });
+  }
+
+  function fill() { while (!obs.length || obs[obs.length - 1].x < dist + 600) genOne(); }
+
+  function resize() {
+    var r = stage.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    scl = r.width / W;
+    H = r.height / scl;
+    cv.width = Math.max(1, Math.round(r.width * dpr));
+    cv.height = Math.max(1, Math.round(r.height * dpr));
+  }
+
+  function sideY(f) {
+    var mid = H / 2, top = mid - R - 1.5, bot = mid + R + 1.5;
+    return top + (bot - top) * f;
+  }
+  function ownerSide(owner) { return owner === 0 ? state : 1 - state; }
+
+  function begin(fresh) {
+    audioInit();
+    if (fresh || !seedBase || courseDiff !== diff) {
+      seedBase = (Date.now() & 0xffffff) + 1;
+      ghosts = []; deaths = [];
+      courseDiff = diff;
+    }
+    rand = rng(seedBase); obs = []; items = [];
+    dist = 0; state = 0; taps = []; pf = 0; sf = 1; particles = []; floats = []; shake = 0; acc = 0;
+    bonus = 0; coins = 0; gems = 0;
+    fill();
+    mode = 'play';
+    startPanel.hidden = true;
+    deadPanel.hidden = true;
+    updateHud(true);
+  }
+
+  function flip() {
+    if (mode !== 'play') return;
+    state = 1 - state;
+    taps.push(dist);
+    sfx.flip();
+  }
+
+  function collect(it) {
+    var pts = it.kind ? GEM_PTS : COIN_PTS;
+    bonus += pts;
+    if (it.kind) { gems++; sfx.gem(); } else { coins++; sfx.coin(); }
+    var y = sideY(it.side);
+    floats.push({ x: PX, y: y - 18, life: 0.8, text: '+' + pts, side: it.side, c: it.kind ? C.gem : C.gold });
+    for (var i = 0; i < 7; i++) {
+      var a = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 90;
+      particles.push({ x: PX, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: 0.5, c: it.kind ? C.gem : C.gold });
+    }
+  }
+
+  function die() {
+    mode = 'dead';
+    var sc = total();
+    ghosts.push({ taps: taps.slice(), deathDist: dist });
+    if (ghosts.length > 2) ghosts.shift();
+    deaths.push(dist);
+    if (deaths.length > 12) deaths.shift();
+    var isBest = sc > bests[diff];
+    if (isBest) {
+      bests[diff] = sc;
+      try { localStorage.setItem('ulta-saaya-best-' + diff, String(sc)); } catch (e) {}
+    }
+    var py = sideY(pf), sy = sideY(sf);
+    for (var i = 0; i < 16; i++) {
+      var a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 160;
+      particles.push({ x: PX, y: i % 2 ? py : sy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.8, c: i % 2 ? C.coral : C.teal });
+    }
+    shake = reduceMotion ? 0 : 0.25;
+    sfx.die();
+    finalEl.textContent = sc + ' point';
+    deadInfo.textContent = (isBest && sc > 0 ? 'Naya record! ' : 'Sab se achha (' + DIFFS[diff].label + '): ' + bests[diff] + '. ') +
+      'Doori ' + Math.floor(dist / 10) + ' m, sikke ' + coins + ', heere ' + gems + '.' +
+      (ghosts.length ? ' ' + ghosts.length + ' bhoot agli koshish mein raasta dikhayenge.' : '');
+    setTimeout(function () { if (mode === 'dead') deadPanel.hidden = false; }, 450);
+    updateHud(true);
+  }
+
+  function step() {
+    dist += speed(dist) * DT;
+    fill();
+    while (obs.length > 2 && obs[0].x + obs[0].w < dist - 300) obs.shift();
+    while (items.length && items[0].x < dist - 300) items.shift();
+    var i;
+    for (i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.x > dist + 20) break;
+      if (!it.taken && Math.abs(it.x - dist) < 16) {
+        var cs = it.kind === 0 ? state : 1 - state;
+        if (cs === it.side) { it.taken = true; collect(it); }
+      }
+    }
+    for (i = 0; i < obs.length; i++) {
+      var o = obs[i];
+      if (o.x > dist + 40) break;
+      if (dist + 9 > o.x + 3 && dist - 9 < o.x + o.w - 3 && ownerSide(o.owner) === o.side) { die(); return; }
+    }
+  }
+
+  function updateHud(force) {
+    var sc = total();
+    if (force || sc !== lastScore) { lastScore = sc; scoreEl.textContent = String(sc); }
+    subEl.textContent = 'Sab se achha: ' + bests[diff] + (mode === 'play' || mode === 'dead' ? '  \u00b7  \u25cf ' + coins + '  \u25c6 ' + gems : '');
+  }
+
+  /* ---- drawing ---- */
+  function drawChar(cx, cy, color, f, ring) {
+    var bottom = f > 0.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    if (ring) {
+      ctx.lineWidth = 2; ctx.strokeStyle = color; ctx.stroke();
+    } else {
+      ctx.fillStyle = color; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = bottom ? C.paper : C.ink; ctx.stroke();
+      var ey = cy + (bottom ? 3 : -3);
+      ctx.beginPath(); ctx.arc(cx + 4.5, ey, 3.6, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 5.6, ey, 1.6, 0, Math.PI * 2); ctx.fillStyle = C.ink; ctx.fill();
+    }
+  }
+
+  function drawSpikes(sx, o, mid) {
+    var dir = o.side === 0 ? -1 : 1;
+    ctx.fillStyle = o.owner === 0 ? C.coral : C.teal;
+    ctx.strokeStyle = o.side === 0 ? C.ink : C.paper;
+    ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    for (var i = 0; i < o.n; i++) {
+      var bx = sx + i * SPIKE_W;
+      ctx.beginPath();
+      ctx.moveTo(bx + 1, mid);
+      ctx.lineTo(bx + SPIKE_W / 2, mid + dir * SPIKE_H);
+      ctx.lineTo(bx + SPIKE_W - 1, mid);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+  }
+
+  function drawItem(sx, it, tsec) {
+    var y = sideY(it.side) + Math.sin(tsec * 4 + it.x) * 2;
+    var outline = it.side === 0 ? C.ink : C.paper;
+    ctx.lineWidth = 2; ctx.strokeStyle = outline; ctx.lineJoin = 'round';
+    if (it.kind === 0) {
+      ctx.beginPath(); ctx.arc(sx, y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = C.gold; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(sx, y, 4, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(16,19,26,0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(sx, y - 11); ctx.lineTo(sx + 9, y); ctx.lineTo(sx, y + 11); ctx.lineTo(sx - 9, y); ctx.closePath();
+      ctx.fillStyle = C.gem; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx - 9, y); ctx.lineTo(sx + 9, y); ctx.moveTo(sx, y - 11); ctx.lineTo(sx, y + 11);
+      ctx.strokeStyle = 'rgba(16,19,26,0.3)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  function ghostState(g, x) {
+    var s = 0;
+    for (var i = 0; i < g.taps.length; i++) { if (g.taps[i] <= x) s ^= 1; else break; }
+    return s;
+  }
+
+  function hash(i, salt) { var h = Math.imul(i + 1, 2654435761) ^ Math.imul(salt + 7, 40503); h = (h ^ (h >>> 13)) >>> 0; return (h % 1000) / 1000; }
+
+  function drawDeco(mid, d) {
+    var span = W + 240, i;
+    ctx.lineWidth = 2;
+    for (i = 0; i < 9; i++) {
+      var x = (((hash(i, 1) * span * 2 - d * (0.12 + hash(i, 2) * 0.18)) % span) + span) % span - 120;
+      var r = 20 + hash(i, 3) * 44;
+      var y = 24 + hash(i, 4) * Math.max(10, mid - 140);
+      ctx.strokeStyle = 'rgba(16,19,26,0.07)';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      if (i % 3 === 0) { ctx.beginPath(); ctx.arc(x, y, r * 0.5, 0, Math.PI * 2); ctx.stroke(); }
+    }
+    for (i = 0; i < 14; i++) {
+      var bx = (((hash(i, 11) * span * 2 - d * (0.1 + hash(i, 12) * 0.25)) % span) + span) % span - 120;
+      var by = mid + 70 + hash(i, 13) * Math.max(10, H - mid - 100);
+      var s = 3 + hash(i, 14) * 7;
+      ctx.fillStyle = 'rgba(230,237,241,' + (0.06 + hash(i, 15) * 0.08).toFixed(3) + ')';
+      if (i % 2) {
+        ctx.beginPath(); ctx.moveTo(bx, by - s); ctx.lineTo(bx + s, by); ctx.lineTo(bx, by + s); ctx.lineTo(bx - s, by); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.arc(bx, by, s * 0.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  function draw(tsec) {
+    var mid = H / 2, i, sx;
+    ctx.setTransform(dpr * scl, 0, 0, dpr * scl, 0, 0);
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * 7 * (shake / 0.25), (Math.random() - 0.5) * 7 * (shake / 0.25));
+
+    var gt = ctx.createLinearGradient(0, 0, 0, mid);
+    gt.addColorStop(0, C.paperFar); gt.addColorStop(1, C.paper);
+    ctx.fillStyle = gt; ctx.fillRect(-10, -10, W + 20, mid + 10);
+    var gb = ctx.createLinearGradient(0, mid, 0, H);
+    gb.addColorStop(0, C.ink); gb.addColorStop(1, C.inkFar);
+    ctx.fillStyle = gb; ctx.fillRect(-10, mid, W + 20, H - mid + 10);
+
+    var d = mode === 'ready' ? idleDist : dist;
+    drawDeco(mid, d);
+
+    var off = -(d % 40);
+    ctx.lineWidth = 1.5;
+    for (var x = off; x < W + 40; x += 40) {
+      ctx.strokeStyle = 'rgba(16,19,26,0.16)';
+      ctx.beginPath(); ctx.moveTo(x, mid - 2); ctx.lineTo(x, mid - 9); ctx.stroke();
+      ctx.strokeStyle = 'rgba(230,237,241,0.18)';
+      ctx.beginPath(); ctx.moveTo(x, mid + 2); ctx.lineTo(x, mid + 9); ctx.stroke();
+    }
+    ctx.strokeStyle = C.rule; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-10, mid); ctx.lineTo(W + 10, mid); ctx.stroke();
+
+    if (mode !== 'ready') {
+      for (i = 0; i < deaths.length; i++) {
+        sx = PX + (deaths[i] - dist);
+        if (sx < -12 || sx > W + 12) continue;
+        ctx.strokeStyle = C.coral; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(sx - 6, mid - 6); ctx.lineTo(sx + 6, mid + 6); ctx.moveTo(sx + 6, mid - 6); ctx.lineTo(sx - 6, mid + 6); ctx.stroke();
+      }
+      for (i = 0; i < items.length; i++) {
+        if (items[i].taken) continue;
+        sx = PX + (items[i].x - dist);
+        if (sx > W + 14 || sx < -14) continue;
+        drawItem(sx, items[i], tsec);
+      }
+      for (i = 0; i < obs.length; i++) {
+        sx = PX + (obs[i].x - dist);
+        if (sx > W + 10 || sx + obs[i].w < -10) continue;
+        drawSpikes(sx, obs[i], mid);
+      }
+      if (ghostsOn) {
+        for (var gi = 0; gi < ghosts.length; gi++) {
+          var g = ghosts[ghosts.length - 1 - gi];
+          var go = GHOST_OFFSETS[gi];
+          var gx = dist + go;
+          if (gx > g.deathDist) continue;
+          var gs = ghostState(g, gx);
+          ctx.globalAlpha = 0.6;
+          drawChar(PX + go, sideY(gs), C.coral, gs, true);
+          drawChar(PX + go, sideY(1 - gs), C.teal, 1 - gs, true);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    if (mode !== 'dead') {
+      var py = sideY(pf), sy = sideY(sf);
+      ctx.strokeStyle = 'rgba(138,148,163,0.7)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(PX, py); ctx.lineTo(PX, sy); ctx.stroke();
+      drawChar(PX, sy, C.teal, sf, false);
+      drawChar(PX, py, C.coral, pf, false);
+    }
+
+    for (i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 0.5));
+      ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.font = '700 16px ' + FONT; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    for (i = 0; i < floats.length; i++) {
+      var f = floats[i];
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life / 0.4));
+      ctx.lineWidth = 4; ctx.strokeStyle = f.side === 0 ? C.ink : C.paper;
+      ctx.strokeText(f.text, f.x, f.y);
+      ctx.fillStyle = f.c; ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function frame(t) {
+    var dt = Math.min(0.05, (t - last) / 1000 || 0);
+    last = t;
+    if (mode === 'play') {
+      acc += dt;
+      while (acc >= DT && mode === 'play') { step(); acc -= DT; }
+    } else if (mode === 'ready') {
+      idleDist += 110 * dt;
+    }
+    var k = 1 - Math.exp(-32 * dt);
+    pf += (state - pf) * k;
+    sf += ((1 - state) - sf) * k;
+    if (shake > 0) shake = Math.max(0, shake - dt);
+    var i;
+    for (i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 260 * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (i = floats.length - 1; i >= 0; i--) {
+      floats[i].life -= dt; floats[i].y -= 34 * dt;
+      if (floats[i].life <= 0) floats.splice(i, 1);
+    }
+    if (mode === 'play') updateHud(false);
+    draw(t / 1000);
+    requestAnimationFrame(frame);
+  }
+
+  /* ---- controls ---- */
+  var segs = document.querySelectorAll('.seg');
+  Array.prototype.forEach.call(segs, function (seg) {
+    ['asaan', 'normal', 'mushkil'].forEach(function (key) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('data-d', key); b.textContent = DIFFS[key].label;
+      b.setAttribute('aria-pressed', key === diff ? 'true' : 'false');
+      b.addEventListener('click', function () {
+        diff = key;
+        Array.prototype.forEach.call(document.querySelectorAll('.seg button'), function (x) {
+          x.setAttribute('aria-pressed', x.getAttribute('data-d') === diff ? 'true' : 'false');
+        });
+        updateHud(true);
+      });
+      seg.appendChild(b);
+    });
+  });
+
+  cv.addEventListener('pointerdown', function (e) { e.preventDefault(); audioInit(); flip(); });
+  window.addEventListener('keydown', function (e) {
+    if (mode === 'play' && (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'ArrowDown')) { e.preventDefault(); audioInit(); flip(); }
+  });
+  document.getElementById('startBtn').addEventListener('click', function () { begin(true); });
+  document.getElementById('againBtn').addEventListener('click', function () { begin(false); });
+  document.getElementById('newBtn').addEventListener('click', function () { begin(true); });
+  ghostBtn.addEventListener('click', function (e) {
+    ghostsOn = !ghostsOn;
+    ghostBtn.textContent = 'Bhoot: ' + (ghostsOn ? 'ON' : 'OFF');
+    e.currentTarget.blur();
+  });
+  soundBtn.addEventListener('click', function (e) {
+    audioInit();
+    soundOn = !soundOn;
+    soundBtn.textContent = 'Awaaz: ' + (soundOn ? 'ON' : 'OFF');
+    if (soundOn) sfx.coin();
+    e.currentTarget.blur();
+  });
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', function () { last = performance.now(); });
+
+  resize();
+  updateHud(true);
+  requestAnimationFrame(frame);
+  window.__ulta = { begin: begin, flip: flip, get mode() { return mode; }, get dist() { return dist; }, get bonus() { return bonus; } };
+})();
+</script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+
+</body>
+</html>
